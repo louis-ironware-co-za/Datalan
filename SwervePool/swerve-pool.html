@@ -33,6 +33,11 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 .pl{flex:1 1 0;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;display:flex;flex-direction:column;opacity:.6}
 .pl.on{opacity:1;border-color:var(--brass)}
 .pl b{font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl b{display:flex;gap:8px;align-items:baseline}
+.pl b i{font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto}
+.pl b em{font-style:normal;flex:none;font-variant-numeric:tabular-nums;color:var(--brass)}
+.lnk{align-self:flex-start;background:none;border:0;padding:6px 0;font-size:13px;color:var(--dim);text-decoration:underline;text-underline-offset:3px}
+#rec,#overRec{font-variant-numeric:tabular-nums}
 #app .pl[data-group=reds]{border-left:6px solid var(--red)}
 #app .pl[data-group=yellows]{border-left:6px solid var(--yellow)}
 .pl span::before{content:"";display:none;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
@@ -113,8 +118,8 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 
   <div id="top">
     <div id="score">
-      <div class="pl" id="p0"><b></b><span></span></div>
-      <div class="pl" id="p1"><b></b><span></span></div>
+      <div class="pl" id="p0"><b><i></i><em title="Frames won"></em></b><span></span></div>
+      <div class="pl" id="p1"><b><i></i><em title="Frames won"></em></b><span></span></div>
       <button id="menuBtn" type="button">Menu</button>
     </div>
     <div id="msg" role="status" aria-live="polite">Loading the table</div>
@@ -174,6 +179,10 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
           <button type="button" id="sOn" data-v="on">On</button>
           <button type="button" id="sOff" data-v="off">Off</button>
         </div></div>
+      <div class="opt"><span class="lab">Frames won and lost</span>
+        <p id="rec"></p>
+        <button id="recReset" type="button" class="lnk">Reset the record</button>
+      </div>
       <details>
         <summary>How to play</summary>
         <ul>
@@ -202,6 +211,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
   <div class="sheet" id="over" hidden>
     <div class="card">
       <h1><small id="overWhy"></small><span id="overWho"></span></h1>
+      <p id="overRec"></p>
       <div class="row"><button id="again" type="button">Play again</button><button id="toMenu" type="button" class="alt">Menu</button></div>
     </div>
   </div>
@@ -235,6 +245,17 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const cfg={opp:'medium',cloth:'green',guide:'full',sound:'on'};
 try{const s=JSON.parse(localStorage.getItem('swervepool')||'{}');for(const k in cfg)if(typeof s[k]==='string')cfg[k]=s[k];}catch(e){}
 const saveCfg=()=>{try{localStorage.setItem('swervepool',JSON.stringify(cfg));}catch(e){}};
+// Frames won and lost. Against the computer: [won, lost] per level. Two players: [player 1, player 2].
+const blankStats=()=>({easy:[0,0],medium:[0,0],hard:[0,0],p2:[0,0]});
+let stats=blankStats();
+try{const s=JSON.parse(localStorage.getItem('swervepool.stats')||'{}');for(const k in stats)if(Array.isArray(s[k])&&s[k].length===2)stats[k]=[+s[k][0]||0,+s[k][1]||0];}catch(e){}
+const saveStats=()=>{try{localStorage.setItem('swervepool.stats',JSON.stringify(stats));}catch(e){}};
+const tally=()=>cfg.opp==='2p'?stats.p2:(stats[cfg.opp]||stats.medium);
+const LEVEL={easy:'Easy',medium:'Medium',hard:'Hard'};
+function recText(){
+  const row=k=>LEVEL[k]+': '+stats[k][0]+' won, '+stats[k][1]+' lost';
+  return row('easy')+'\n'+row('medium')+'\n'+row('hard')+'\nTwo players: Player 1 '+stats.p2[0]+', Player 2 '+stats.p2[1];
+}
 const CLOTHS={green:0x1e7a4c,blue:0x1c5fa0,wine:0x8c2436,slate:0x4b5a66,tan:0xa8854f};
 if(!CLOTHS[cfg.cloth])cfg.cloth='green';
 const DIFF={easy:{noise:0.02,pick:3,minCos:0.45},medium:{noise:0.008,pick:1,minCos:0.3},hard:{noise:0.002,pick:1,minCos:0.15}};
@@ -639,7 +660,7 @@ function say(t,foul){msgEl.textContent=t;msgEl.classList.toggle('foul',!!foul);}
 function hud(){
   players.forEach((p,i)=>{
     const el=$('p'+i);el.classList.toggle('on',i===turn&&state!=='menu'&&state!=='over');
-    el.firstElementChild.textContent=p.name;
+    el.firstElementChild.firstElementChild.textContent=p.name;el.firstElementChild.lastElementChild.textContent=tally()[i];
     const st=GM?GM.status(i):{text:''};
     el.lastElementChild.textContent=st.text;el.dataset.group=st.group||'';
   });
@@ -766,6 +787,10 @@ function gameOver(w,why){
   state='over';hud();
   const youWon=players[w].name==='You';
   $('overWho').textContent=youWon?'You win':players[w].name+' wins';
+  if(cfg.opp==='2p')stats.p2[w]++;else tally()[youWon?0:1]++;
+  saveStats();hud();
+  const tl=tally();
+  $('overRec').textContent=cfg.opp==='2p'?'Frames: Player 1 '+tl[0]+', Player 2 '+tl[1]+'.':'Against the computer on '+LEVEL[cfg.opp]+': '+tl[0]+' won, '+tl[1]+' lost.';
   $('overWhy').textContent=why;$('over').hidden=false;$('resume').hidden=true;say('Frame over.');
 }
 
@@ -1020,6 +1045,7 @@ $('viewBtn').addEventListener('click',()=>{
 
 /* menu */
 function paintMenu(){
+  $('rec').style.whiteSpace='pre-line';$('rec').textContent=recText();$('recReset').textContent='Reset the record';
   document.querySelectorAll('.seg').forEach(seg=>{const k=seg.dataset.key;seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(cfg[k]===b.dataset.v)));});
 }
 document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
@@ -1028,7 +1054,12 @@ document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',(
   if(k==='cloth')setCloth();
   if(k==='sound')setSound();
   if(k==='guide')dirty=true;
+  if(k==='opp')hud();
 }));
+$('recReset').addEventListener('click',e=>{
+  if(e.target.textContent!=='Tap again to reset'){e.target.textContent='Tap again to reset';return;}
+  stats=blankStats();saveStats();paintMenu();hud();
+});
 $('menuBtn').addEventListener('click',()=>{paintMenu();$('start').hidden=false;});
 $('go').addEventListener('click',()=>{initAudio();newGame();});
 $('resume').addEventListener('click',()=>{$('start').hidden=true;});
@@ -1108,6 +1139,6 @@ view='free';freeYaw=0.5;freePitch=0.5;freeDist=3.1;
 requestAnimationFrame(frame);
 window.__pool={balls,applyStrike,stepBall,cfg,players,get state(){return state;},get turn(){return turn;},get hand(){return ballInHand;},aim(a){phi=a;dirty=true;},
   get cam(){return{phi,camOff,camYaw,view,freeYaw,freePitch,freeDist,pos:camera.position.toArray()};},
-  shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get target(){return targetBall?targetBall.id:null;},screenX(i){const v=new THREE.Vector3(balls[i].x,balls[i].y,R).project(camera);return (v.x+1)/2*W;},newGame};
+  shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get stats(){return stats;},get target(){return targetBall?targetBall.id:null;},screenX(i){const v=new THREE.Vector3(balls[i].x,balls[i].y,R).project(camera);return (v.x+1)/2*W;},newGame};
 })();
 </script>
