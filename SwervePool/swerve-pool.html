@@ -960,10 +960,10 @@ function onDrag(e,dx,dy){
     if(Math.hypot(p.x-c.x,p.y-c.y)>0.04){phi=Math.atan2(p.y-c.y,p.x-c.x);dirty=true;}
   }else if(view==='cue'){
     const k=0.0042*clamp(camDist/1.35,0.5,1.6);
-    if(state==='aim'&&isHuman()){phi+=dx*k;dirty=true;}else camYaw+=dx*k;
+    if(state==='aim'&&isHuman()){phi-=dx*k;dirty=true;}else camYaw-=dx*k;
     camPitch=clamp(camPitch+dy*0.004,0.1,1.45);
   }else if(view==='free'){
-    freeYaw+=dx*0.005;freePitch=clamp(freePitch+dy*0.004,0.12,1.5);
+    freeYaw-=dx*0.005;freePitch=clamp(freePitch+dy*0.004,0.12,1.5);
   }
 }
 cv.addEventListener('pointermove',e=>{
@@ -974,9 +974,9 @@ cv.addEventListener('pointermove',e=>{
     const a=[...ptrs.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
     if(pinch>0&&d>0){if(view==='free')freeDist=clamp(freeDist*pinch/d,0.7,4.6);else camDist=clamp(camDist*pinch/d,0.45,3.6);}
     pinch=d;
-    if(view==='free'){freeYaw+=dx*0.0025;freePitch=clamp(freePitch+dy*0.002,0.12,1.5);}
+    if(view==='free'){freeYaw-=dx*0.0025;freePitch=clamp(freePitch+dy*0.002,0.12,1.5);}
     if(view==='cue'){
-      if(aiming())camOff+=dx*0.0021;else camYaw+=dx*0.0021;
+      if(aiming())camOff-=dx*0.0021;else camYaw-=dx*0.0021;
       camPitch=clamp(camPitch+dy*0.002,0.1,1.45);
     }
     return;
@@ -1108,6 +1108,6 @@ view='free';freeYaw=0.5;freePitch=0.5;freeDist=3.1;
 requestAnimationFrame(frame);
 window.__pool={balls,applyStrike,stepBall,cfg,players,get state(){return state;},get turn(){return turn;},get hand(){return ballInHand;},aim(a){phi=a;dirty=true;},
   get cam(){return{phi,camOff,camYaw,view,freeYaw,freePitch,freeDist,pos:camera.position.toArray()};},
-  shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get target(){return targetBall?targetBall.id:null;},newGame};
+  shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get target(){return targetBall?targetBall.id:null;},screenX(i){const v=new THREE.Vector3(balls[i].x,balls[i].y,R).project(camera);return (v.x+1)/2*W;},newGame};
 })();
 </script>
