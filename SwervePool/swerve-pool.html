@@ -110,6 +110,8 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 .seg button[aria-pressed=true]{background:var(--brass);border-color:var(--brass);color:#1a1408}
 .seg.sw button{flex:0 0 46px;height:42px;padding:0;background:var(--sw);border-width:2px}
 .seg.sw button[aria-pressed=true]{background:var(--sw);border-color:var(--ink);box-shadow:0 0 0 2px var(--brass)}
+#oppName{min-height:42px;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);font:500 16px var(--body);-webkit-user-select:text;user-select:text;width:100%;box-sizing:border-box}
+#oppName::placeholder{color:var(--dim)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .row button{flex:1 1 140px;min-height:48px;border-radius:6px;border:1px solid var(--brass);background:var(--brass);color:#1a1408;font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:.08em;text-transform:uppercase}
 .row button.alt{background:transparent;color:var(--ink);border-color:var(--line)}
@@ -165,6 +167,9 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
           <button type="button" id="oHard" data-v="hard">Hard</button>
           <button type="button" id="o2p" data-v="2p">2 Players</button>
         </div></div>
+      <div class="opt"><label class="lab" for="oppName">Opponent's name</label>
+        <input id="oppName" type="text" maxlength="14" placeholder="Computer" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+      </div>
       <div class="opt"><span class="lab">Cloth</span>
         <div class="seg sw" data-key="cloth">
           <button type="button" id="cGreen" data-v="green" style="--sw:#1f7a4c" aria-label="Green cloth"></button>
@@ -248,8 +253,11 @@ for(const sx of[-1,1])for(const sy of[-1,1]){
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 
 /* ---------- settings ---------- */
-const cfg={opp:'medium',cloth:'green',guide:'full',sound:'on'};
+const cfg={oppName:'',opp:'medium',cloth:'green',guide:'full',sound:'on'};
 try{const s=JSON.parse(localStorage.getItem('swervepool')||'{}');for(const k in cfg)if(typeof s[k]==='string')cfg[k]=s[k];}catch(e){}
+// The opponent's name as shown in the game. Blank falls back to a plain label.
+const oppDefault=()=>cfg.opp==='2p'?'Player 2':'Computer';
+const oppLabel=()=>{const n=(cfg.oppName||'').replace(/\s+/g,' ').trim().slice(0,14);return n&&n.toLowerCase()!=='you'?n:oppDefault();};
 const saveCfg=()=>{try{localStorage.setItem('swervepool',JSON.stringify(cfg));}catch(e){}};
 // Frames won and lost. Against the computer: [won, lost] per level. Two players: [player 1, player 2].
 const blankStats=()=>({easy:[0,0],medium:[0,0],hard:[0,0],p2:[0,0]});
@@ -581,7 +589,7 @@ halo.position.z=0.0025;halo.visible=false;scene.add(halo);
 const dummy=new THREE.Object3D();
 
 /* ---------- game state ---------- */
-let GM=null,players=[{name:'You'},{name:'Computer'}],turn=0;
+let GM=null,players=[{name:'You'},{name:oppLabel()}],turn=0;
 let state='menu',view='cue',phi=0,camYaw=0,camOff=0,freeYaw=0,freePitch=0.62,freeDist=2.9,camPitch=0.4,camDist=1.35;
 let spinA=0,spinB=0,elev=4*Math.PI/180,lastPower=0.45,pull=0,pulling=false,locked=false,holdRef=-1,holdT=0,dirty=true;
 let ballInHand=null,shotCount=0,firstHit=null,potted=[],legalBefore=null,preShot=null,railIds=new Set(),railAfter=false;
@@ -740,7 +748,7 @@ onCushion=(b,vn)=>{railIds.add(b.id);if(firstHit!==null)railAfter=true;snd('rail
 /* ---------- turn flow ---------- */
 function newGame(){
   GM=GAME;
-  players=cfg.opp==='2p'?[{name:'Player 1'},{name:'Player 2'}]:[{name:'You'},{name:'Computer'}];
+  players=cfg.opp==='2p'?[{name:'Player 1'},{name:oppLabel()}]:[{name:'You'},{name:oppLabel()}];
   turn=0;shotCount=0;
   const st=GM.setup();ballInHand=st.hand;
   setTip(0,0);view='cue';camSnap=true;
@@ -796,7 +804,8 @@ function gameOver(w,why){
   if(cfg.opp==='2p')stats.p2[w]++;else tally()[youWon?0:1]++;
   saveStats();hud();
   const tl=tally();
-  $('overRec').textContent=cfg.opp==='2p'?'Frames: Player 1 '+tl[0]+', Player 2 '+tl[1]+'.':'Against the computer on '+LEVEL[cfg.opp]+': '+tl[0]+' won, '+tl[1]+' lost.';
+  const on=players[1].name;
+  $('overRec').textContent=cfg.opp==='2p'?'Frames: Player 1 '+tl[0]+', '+on+' '+tl[1]+'.':'Against '+(on==='Computer'?'the computer':on)+' on '+LEVEL[cfg.opp]+': '+tl[0]+' won, '+tl[1]+' lost.';
   $('overWhy').textContent=why;$('over').hidden=false;$('resume').hidden=true;say('Frame over.');
 }
 
@@ -1081,6 +1090,7 @@ $('viewBtn').addEventListener('click',()=>{
 
 /* menu */
 function paintMenu(){
+  $('oppName').value=cfg.oppName;$('oppName').placeholder=oppDefault();
   $('rec').style.whiteSpace='pre-line';$('rec').textContent=recText();$('recReset').textContent='Reset the record';
   document.querySelectorAll('.seg').forEach(seg=>{const k=seg.dataset.key;seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(cfg[k]===b.dataset.v)));});
 }
@@ -1090,8 +1100,13 @@ document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',(
   if(k==='cloth')setCloth();
   if(k==='sound')setSound();
   if(k==='guide')dirty=true;
-  if(k==='opp')hud();
+  if(k==='opp'){$('oppName').placeholder=oppDefault();hud();}
 }));
+$('oppName').addEventListener('input',e=>{
+  cfg.oppName=e.target.value;saveCfg();
+  players[1].name=oppLabel();hud();            // the frame in progress takes the new name at once
+});
+$('oppName').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur();});
 $('recReset').addEventListener('click',e=>{
   if(e.target.textContent!=='Tap again to reset'){e.target.textContent='Tap again to reset';return;}
   stats=blankStats();saveStats();paintMenu();hud();
