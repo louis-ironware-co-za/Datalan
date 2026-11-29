@@ -208,7 +208,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
           <li><b>The game:</b> UK 8-Ball. Pot all of your colour, then the black. Your colour is set by the first ball you legally pot.</li>
           <li><b>Break:</b> from behind the baulk line. Pot a ball or send four balls to a cushion.</li>
           <li><b>Every shot:</b> hit your own colour first, then pot a ball or reach a cushion.</li>
-          <li><b>Fouls:</b> your opponent gets two visits. If the cue ball was potted, they also place it behind the baulk line.</li>
+          <li><b>Fouls:</b> your opponent gets two visits. If the cue ball was potted, they also place it behind the baulk line. A player who is on the black gets one visit only.</li>
           <li><b>The black:</b> potted early or with a foul, it loses the frame. Potted on the break, the balls are racked again.</li>
         </ul>
       </details>
@@ -634,7 +634,9 @@ const GAME={
     const own=onTable(b=>b.kind===g);
     return own.length?own.map(b=>b.id):onTable(b=>b.kind==='eight').map(b=>b.id);
   },
-  pre(){const g=players[turn].group;return{group:g,onEight:!!g&&onTable(b=>b.kind===g).length===0};},
+  // True when that player has cleared their colour and has only the black left.
+  onBlack(i){const g=players[i].group;return!!g&&onTable(b=>b.kind===g).length===0;},
+  pre(){return{group:players[turn].group,onEight:this.onBlack(turn)};},
   resolve(s){
     const P=players[turn],O=players[1-turn],pots=s.potted.filter(i=>i!==0&&i!==8),eightIn=s.potted.includes(8);
     let foul=null;
@@ -652,15 +654,20 @@ const GAME={
       else if(!s.potted.length&&!s.railAfter)foul='No ball potted and no cushion reached';
       if(eightIn){const win=s.pre.onEight&&!foul;return{over:{winner:win?turn:1-turn,why:win?'Black potted':s.pre.onEight?'Foul on the black':'Black potted early'}};}
     }
-    if(foul){this.extra=1;return{foul,keep:false,hand:s.cueIn?'baulk':null,note:'Two visits. '};}
+    // A foul gives the opponent two visits, unless the opponent is on the black: then it is one.
+    if(foul){this.extra=this.onBlack(1-turn)?0:1;return{foul,keep:false,hand:s.cueIn?'baulk':null,note:''};}
     let note='';
     if(!P.group&&pots.length){P.group=balls[pots[0]].kind;O.group=P.group==='reds'?'yellows':'reds';note=who(turn,'You have ',' has ')+P.group+'. ';}
     if(P.group&&pots.some(i=>balls[i].kind===P.group))return{foul:null,keep:true,note};
-    if(this.extra>0){this.extra--;return{foul:null,keep:true,second:true,note};}
+    if(this.extra>0){
+      this.extra--;
+      if(!this.onBlack(turn))return{foul:null,keep:true,second:true,note};   // no second visit on the black
+    }
+    this.extra=0;
     return{foul:null,keep:false,note};
   },
   status(i){
-    const g=players[i].group,v=i===turn&&this.extra>0?' · 2 visits':'';
+    const g=players[i].group,v=i===turn&&this.extra>0&&!this.onBlack(i)?' · 2 visits':'';
     if(!g)return{text:'Open table'+v};
     const n=onTable(b=>b.kind===g).length;
     return{text:(g==='reds'?'Reds':'Yellows')+' · '+(n?n+' left':'on the black')+v,group:g};
@@ -790,7 +797,7 @@ function endShot(){
   const place=ballInHand&&isHuman()?' Drag the cue ball to place it behind the baulk line.':'';
   let m=r.note||'';
   if(r.foul){
-    m=r.foul+'. '+who(turn,'You have',' has')+' two visits'+(ballInHand?' and ball in hand.':'.')+place;
+    m=r.foul+'. '+(GM.extra>0?who(turn,'You have',' has')+' two visits'+(ballInHand?' and ball in hand.':'.'):ballInHand?who(turn,'You have',' has')+' ball in hand.':who(turn,'Your shot.',' to shoot.'))+place;
   }else{
     m+=r.second?who(turn,'Play your second visit.',' plays a second visit.'):r.keep?who(turn,'Good pot. Shoot again.',' shoots again.'):who(turn,'Your shot.',' to shoot.');
     m+=place;
@@ -1189,7 +1196,7 @@ GAME.setup();drawMarks();
 resize();setTip(0,0);paintMenu();hud();say('Choose a game to begin.');
 view='free';freeYaw=0.5;freePitch=0.5;freeDist=3.1;
 requestAnimationFrame(frame);
-window.__pool={balls,applyStrike,stepBall,cfg,players,get state(){return state;},get turn(){return turn;},get hand(){return ballInHand;},aim(a){phi=a;dirty=true;},
+window.__pool={balls,applyStrike,stepBall,cfg,get players(){return players;},get state(){return state;},get turn(){return turn;},get hand(){return ballInHand;},aim(a){phi=a;dirty=true;},
   get cam(){return{phi,camOff,camYaw,view,freeYaw,freePitch,freeDist,pos:camera.position.toArray()};},
   shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get lock(){return{locked,pull,pulling};},get stats(){return stats;},get target(){return targetBall?targetBall.id:null;},screenX(i){const v=new THREE.Vector3(balls[i].x,balls[i].y,R).project(camera);return (v.x+1)/2*W;},newGame};
 })();
