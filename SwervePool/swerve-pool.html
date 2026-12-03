@@ -82,6 +82,10 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 #fill{position:absolute;inset:0 0 auto 0;height:0;background:linear-gradient(180deg,#e9d9a8,var(--brass) 60%,var(--warn))}
 #strip i{position:absolute;left:0;right:0;height:1px;background:var(--line)}
 #strip em{position:absolute;inset:auto 0 8px 0;text-align:center;font-style:normal;font-family:var(--display);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);line-height:1.15;pointer-events:none}
+#holdBar{position:absolute;left:0;top:0;height:6px;width:0;margin-top:-3px;background:var(--chalk);pointer-events:none}
+#strip.locked{border-color:var(--chalk);box-shadow:0 0 0 2px var(--chalk)}
+#shootBtn{width:68px;min-height:58px;border-radius:10px;border:1px solid var(--brass);background:var(--brass);color:#1a1408;font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:.08em;text-transform:uppercase;touch-action:manipulation;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+#shootBtn:active{background:#e9d9a8}
 #app.busy #left,#app.busy #power{opacity:.35;pointer-events:none}
 
 /* short landscape phone: instruments stack down the left edge */
@@ -106,6 +110,8 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 .seg button[aria-pressed=true]{background:var(--brass);border-color:var(--brass);color:#1a1408}
 .seg.sw button{flex:0 0 46px;height:42px;padding:0;background:var(--sw);border-width:2px}
 .seg.sw button[aria-pressed=true]{background:var(--sw);border-color:var(--ink);box-shadow:0 0 0 2px var(--brass)}
+#oppName{min-height:42px;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);font:500 16px var(--body);-webkit-user-select:text;user-select:text;width:100%;box-sizing:border-box}
+#oppName::placeholder{color:var(--dim)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .row button{flex:1 1 140px;min-height:48px;border-radius:6px;border:1px solid var(--brass);background:var(--brass);color:#1a1408;font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:.08em;text-transform:uppercase}
 .row button.alt{background:transparent;color:var(--ink);border-color:var(--line)}
@@ -143,8 +149,9 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
   </div>
 
   <div id="power">
-    <div id="strip" aria-label="Power. Pull down and release to shoot.">
-      <div id="fill"></div>
+    <button id="shootBtn" type="button" hidden>Shoot</button>
+    <div id="strip" aria-label="Power. Pull down and release to shoot, or hold still for two seconds to lock the power.">
+      <div id="fill"></div><u id="holdBar"></u>
       <i style="top:25%"></i><i style="top:50%"></i><i style="top:75%"></i>
       <em id="pwOut">Pull<br>to shoot</em>
     </div>
@@ -160,6 +167,9 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
           <button type="button" id="oHard" data-v="hard">Hard</button>
           <button type="button" id="o2p" data-v="2p">2 Players</button>
         </div></div>
+      <div class="opt"><label class="lab" for="oppName">Opponent's name</label>
+        <input id="oppName" type="text" maxlength="14" placeholder="Computer" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+      </div>
       <div class="opt"><span class="lab">Cloth</span>
         <div class="seg sw" data-key="cloth">
           <button type="button" id="cGreen" data-v="green" style="--sw:#1f7a4c" aria-label="Green cloth"></button>
@@ -190,6 +200,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
           <li><b>Tip:</b> drag the blue dot on the white ball to strike off centre.</li>
           <li><b>Cue lift:</b> raise the butt of the cue. Side spin plus lift bends the path.</li>
           <li><b>Shoot:</b> pull the power strip down and let go.</li>
+          <li><b>Lock the power:</b> pull the strip and hold it still for two seconds. The cue stays drawn back. Aim, adjust the tip and lift, then press Shoot. Touch the strip again to change the power.</li>
           <li><b>Look around:</b> drag with two fingers to turn the camera. Pinch to zoom.</li>
           <li><b>Views:</b> the view button steps through Cue, Top and Free. The Free view stays put when the ball is hit.</li>
           <li><b>Target:</b> a ring marks the ball you will hit first. If it is out of view, an arrow at the edge of the screen points to it.</li>
@@ -197,7 +208,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
           <li><b>The game:</b> UK 8-Ball. Pot all of your colour, then the black. Your colour is set by the first ball you legally pot.</li>
           <li><b>Break:</b> from behind the baulk line. Pot a ball or send four balls to a cushion.</li>
           <li><b>Every shot:</b> hit your own colour first, then pot a ball or reach a cushion.</li>
-          <li><b>Fouls:</b> your opponent gets two visits. If the cue ball was potted, they also place it behind the baulk line.</li>
+          <li><b>Fouls:</b> your opponent gets two visits. If the cue ball was potted, they also place it behind the baulk line. A player who is on the black gets one visit only.</li>
           <li><b>The black:</b> potted early or with a foul, it loses the frame. Potted on the break, the balls are racked again.</li>
         </ul>
       </details>
@@ -242,8 +253,11 @@ for(const sx of[-1,1])for(const sy of[-1,1]){
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 
 /* ---------- settings ---------- */
-const cfg={opp:'medium',cloth:'green',guide:'full',sound:'on'};
+const cfg={oppName:'',opp:'medium',cloth:'green',guide:'full',sound:'on'};
 try{const s=JSON.parse(localStorage.getItem('swervepool')||'{}');for(const k in cfg)if(typeof s[k]==='string')cfg[k]=s[k];}catch(e){}
+// The opponent's name as shown in the game. Blank falls back to a plain label.
+const oppDefault=()=>cfg.opp==='2p'?'Player 2':'Computer';
+const oppLabel=()=>{const n=(cfg.oppName||'').replace(/\s+/g,' ').trim().slice(0,14);return n&&n.toLowerCase()!=='you'?n:oppDefault();};
 const saveCfg=()=>{try{localStorage.setItem('swervepool',JSON.stringify(cfg));}catch(e){}};
 // Frames won and lost. Against the computer: [won, lost] per level. Two players: [player 1, player 2].
 const blankStats=()=>({easy:[0,0],medium:[0,0],hard:[0,0],p2:[0,0]});
@@ -575,9 +589,9 @@ halo.position.z=0.0025;halo.visible=false;scene.add(halo);
 const dummy=new THREE.Object3D();
 
 /* ---------- game state ---------- */
-let GM=null,players=[{name:'You'},{name:'Computer'}],turn=0;
+let GM=null,players=[{name:'You'},{name:oppLabel()}],turn=0;
 let state='menu',view='cue',phi=0,camYaw=0,camOff=0,freeYaw=0,freePitch=0.62,freeDist=2.9,camPitch=0.4,camDist=1.35;
-let spinA=0,spinB=0,elev=4*Math.PI/180,lastPower=0.45,pull=0,pulling=false,dirty=true;
+let spinA=0,spinB=0,elev=4*Math.PI/180,lastPower=0.45,pull=0,pulling=false,locked=false,holdRef=-1,holdT=0,dirty=true;
 let ballInHand=null,shotCount=0,firstHit=null,potted=[],legalBefore=null,preShot=null,railIds=new Set(),railAfter=false;
 let strokeT=0,strokeP=0,stopT=0,acc=0,aiT=0,aiShot=null,simElapsed=0;
 let AUTO=false,SPEED=1;                                  // test hook: lets the computer play both sides
@@ -620,7 +634,9 @@ const GAME={
     const own=onTable(b=>b.kind===g);
     return own.length?own.map(b=>b.id):onTable(b=>b.kind==='eight').map(b=>b.id);
   },
-  pre(){const g=players[turn].group;return{group:g,onEight:!!g&&onTable(b=>b.kind===g).length===0};},
+  // True when that player has cleared their colour and has only the black left.
+  onBlack(i){const g=players[i].group;return!!g&&onTable(b=>b.kind===g).length===0;},
+  pre(){return{group:players[turn].group,onEight:this.onBlack(turn)};},
   resolve(s){
     const P=players[turn],O=players[1-turn],pots=s.potted.filter(i=>i!==0&&i!==8),eightIn=s.potted.includes(8);
     let foul=null;
@@ -638,15 +654,20 @@ const GAME={
       else if(!s.potted.length&&!s.railAfter)foul='No ball potted and no cushion reached';
       if(eightIn){const win=s.pre.onEight&&!foul;return{over:{winner:win?turn:1-turn,why:win?'Black potted':s.pre.onEight?'Foul on the black':'Black potted early'}};}
     }
-    if(foul){this.extra=1;return{foul,keep:false,hand:s.cueIn?'baulk':null,note:'Two visits. '};}
+    // A foul gives the opponent two visits, unless the opponent is on the black: then it is one.
+    if(foul){this.extra=this.onBlack(1-turn)?0:1;return{foul,keep:false,hand:s.cueIn?'baulk':null,note:''};}
     let note='';
     if(!P.group&&pots.length){P.group=balls[pots[0]].kind;O.group=P.group==='reds'?'yellows':'reds';note=who(turn,'You have ',' has ')+P.group+'. ';}
     if(P.group&&pots.some(i=>balls[i].kind===P.group))return{foul:null,keep:true,note};
-    if(this.extra>0){this.extra--;return{foul:null,keep:true,second:true,note};}
+    if(this.extra>0){
+      this.extra--;
+      if(!this.onBlack(turn))return{foul:null,keep:true,second:true,note};   // no second visit on the black
+    }
+    this.extra=0;
     return{foul:null,keep:false,note};
   },
   status(i){
-    const g=players[i].group,v=i===turn&&this.extra>0?' · 2 visits':'';
+    const g=players[i].group,v=i===turn&&this.extra>0&&!this.onBlack(i)?' · 2 visits':'';
     if(!g)return{text:'Open table'+v};
     const n=onTable(b=>b.kind===g).length;
     return{text:(g==='reds'?'Reds':'Yellows')+' · '+(n?n+' left':'on the black')+v,group:g};
@@ -734,7 +755,7 @@ onCushion=(b,vn)=>{railIds.add(b.id);if(firstHit!==null)railAfter=true;snd('rail
 /* ---------- turn flow ---------- */
 function newGame(){
   GM=GAME;
-  players=cfg.opp==='2p'?[{name:'Player 1'},{name:'Player 2'}]:[{name:'You'},{name:'Computer'}];
+  players=cfg.opp==='2p'?[{name:'Player 1'},{name:oppLabel()}]:[{name:'You'},{name:oppLabel()}];
   turn=0;shotCount=0;
   const st=GM.setup();ballInHand=st.hand;
   setTip(0,0);view='cue';camSnap=true;
@@ -745,7 +766,7 @@ function beginTurn(note,foul){
   for(const b of balls){b.vx=b.vy=b.wx=b.wy=b.wz=0;}
   const c=balls[0],ids=GM.legal();let bd=1e9;
   for(const id of ids){const b=balls[id],d=Math.hypot(b.x-c.x,b.y-c.y);if(d<bd){bd=d;phi=Math.atan2(b.y-c.y,b.x-c.x);}}
-  pull=0;pulling=false;camOff=0;setTip(0,0);
+  pulling=false;unlock();camOff=0;setTip(0,0);
   elev=4*Math.PI/180;$('lift').value=4;$('liftOut').textContent='4°';   // each shot starts from a level cue
   if(isHuman()){state='aim';if(ballInHand&&shotCount>0&&view==='cue'){view='top';camSnap=true;}}
   else{state='ai';aiT=0;aiShot=null;}
@@ -776,7 +797,7 @@ function endShot(){
   const place=ballInHand&&isHuman()?' Drag the cue ball to place it behind the baulk line.':'';
   let m=r.note||'';
   if(r.foul){
-    m=r.foul+'. '+who(turn,'You have',' has')+' two visits'+(ballInHand?' and ball in hand.':'.')+place;
+    m=r.foul+'. '+(GM.extra>0?who(turn,'You have',' has')+' two visits'+(ballInHand?' and ball in hand.':'.'):ballInHand?who(turn,'You have',' has')+' ball in hand.':who(turn,'Your shot.',' to shoot.'))+place;
   }else{
     m+=r.second?who(turn,'Play your second visit.',' plays a second visit.'):r.keep?who(turn,'Good pot. Shoot again.',' shoots again.'):who(turn,'Your shot.',' to shoot.');
     m+=place;
@@ -790,7 +811,8 @@ function gameOver(w,why){
   if(cfg.opp==='2p')stats.p2[w]++;else tally()[youWon?0:1]++;
   saveStats();hud();
   const tl=tally();
-  $('overRec').textContent=cfg.opp==='2p'?'Frames: Player 1 '+tl[0]+', Player 2 '+tl[1]+'.':'Against the computer on '+LEVEL[cfg.opp]+': '+tl[0]+' won, '+tl[1]+' lost.';
+  const on=players[1].name;
+  $('overRec').textContent=cfg.opp==='2p'?'Frames: Player 1 '+tl[0]+', '+on+' '+tl[1]+'.':'Against '+(on==='Computer'?'the computer':on)+' on '+LEVEL[cfg.opp]+': '+tl[0]+' won, '+tl[1]+' lost.';
   $('overWhy').textContent=why;$('over').hidden=false;$('resume').hidden=true;say('Frame over.');
 }
 
@@ -858,7 +880,7 @@ function predict(){
   if(cfg.guide==='off'){hideGuide();return;}
   const drawTo=cfg.guide==='short'?0.75:1e9;
   const c=balls[0],tb={x:c.x,y:c.y,vx:0,vy:0,wx:0,wy:0,wz:0};
-  applyStrike(tb,phi,pulling?Math.max(pull,0.05):lastPower,spinA,spinB,elev);
+  applyStrike(tb,phi,(pulling||locked)?Math.max(pull,0.05):lastPower,spinA,spinB,elev);
   let n=0,hit=null,col=C_AIM,hitAt=0;
   const put=(x,y)=>{if(n>=MAXDOTS)return;dummy.position.set(x,y,0.002);dummy.updateMatrix();dots.setColorAt(n,col);dots.setMatrixAt(n++,dummy.matrix);};
   // Rolls the trial ball until it meets a ball, a pocket, or a limit. Returns why it ended.
@@ -1020,16 +1042,46 @@ pad.addEventListener('pointerup',()=>{pad._on=false;});pad.addEventListener('poi
 $('centre').addEventListener('click',()=>setTip(0,0));
 $('lift').addEventListener('input',e=>{elev=+e.target.value*Math.PI/180;$('liftOut').textContent=e.target.value+'°';dirty=true;});
 
-const strip=$('strip');
-function stripSet(e){const r=strip.getBoundingClientRect();pull=clamp((e.clientY-r.top-12)/(r.height-24),0,1);
-  $('fill').style.height=(pull*100)+'%';$('pwOut').innerHTML=pull>0.05?Math.round(pull*100)+'%<br>release':'Pull<br>to shoot';dirty=true;}
+const strip=$('strip'),holdBar=$('holdBar'),shootBtn=$('shootBtn');
+const HOLD_MS=2000;
+function stripText(){$('pwOut').innerHTML=locked?Math.round(pull*100)+'%<br>locked':pull>0.05?Math.round(pull*100)+'%<br>release':'Pull<br>to shoot';}
+function stripSet(e){
+  const r=strip.getBoundingClientRect();pull=clamp((e.clientY-r.top-12)/(r.height-24),0,1);
+  if(Math.abs(pull-holdRef)>0.025){holdRef=pull;holdT=performance.now();}     // moved: the two-second hold starts again
+  $('fill').style.height=(pull*100)+'%';stripText();dirty=true;
+}
+// Clears the strip back to rest, whether it was mid-pull or locked.
+function unlock(){
+  locked=false;pull=0;holdRef=-1;strip.classList.remove('locked');shootBtn.hidden=true;holdBar.style.width='0';
+  $('fill').style.height='0';stripText();dirty=true;
+}
+function lock(){
+  locked=true;pulling=false;strip.classList.add('locked');shootBtn.hidden=false;holdBar.style.width='0';stripText();dirty=true;
+  try{if(navigator.vibrate)navigator.vibrate(40);}catch(e){}
+}
+// Called every frame while the strip is held: shows the hold filling up, and locks when it is full.
+function holdTick(now){
+  if(!pulling)return;
+  const k=pull>0.05?(now-holdT)/HOLD_MS:0;
+  holdBar.style.top=(pull*100)+'%';holdBar.style.width=(k>0.12?Math.min(1,k)*100:0)+'%';
+  if(k>=1)lock();
+}
 function stripEnd(shoot){
-  if(!pulling)return;pulling=false;const p=pull;pull=0;$('fill').style.height='0';$('pwOut').innerHTML='Pull<br>to shoot';dirty=true;
+  if(!pulling)return;pulling=false;const p=pull;unlock();
   if(shoot&&p>0.05&&state==='aim'&&isHuman())startStroke(p);
 }
-strip.addEventListener('pointerdown',e=>{if(state!=='aim'||!isHuman())return;try{strip.setPointerCapture(e.pointerId);}catch(_){}pulling=true;stripSet(e);});
+strip.addEventListener('pointerdown',e=>{
+  if(state!=='aim'||!isHuman())return;
+  try{strip.setPointerCapture(e.pointerId);}catch(_){}
+  if(locked)unlock();
+  pulling=true;holdRef=-1;stripSet(e);
+});
 strip.addEventListener('pointermove',e=>{if(pulling)stripSet(e);});
 strip.addEventListener('pointerup',()=>stripEnd(true));strip.addEventListener('pointercancel',()=>stripEnd(false));
+shootBtn.addEventListener('click',()=>{
+  if(!locked||state!=='aim'||!isHuman())return;
+  const p=pull;unlock();startStroke(p);
+});
 
 function hold(btn,fn){let iv=0,to=0;
   const stop=()=>{clearInterval(iv);clearTimeout(to);};
@@ -1045,6 +1097,7 @@ $('viewBtn').addEventListener('click',()=>{
 
 /* menu */
 function paintMenu(){
+  $('oppName').value=cfg.oppName;$('oppName').placeholder=oppDefault();
   $('rec').style.whiteSpace='pre-line';$('rec').textContent=recText();$('recReset').textContent='Reset the record';
   document.querySelectorAll('.seg').forEach(seg=>{const k=seg.dataset.key;seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(cfg[k]===b.dataset.v)));});
 }
@@ -1054,8 +1107,13 @@ document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',(
   if(k==='cloth')setCloth();
   if(k==='sound')setSound();
   if(k==='guide')dirty=true;
-  if(k==='opp')hud();
+  if(k==='opp'){$('oppName').placeholder=oppDefault();hud();}
 }));
+$('oppName').addEventListener('input',e=>{
+  cfg.oppName=e.target.value;saveCfg();
+  players[1].name=oppLabel();hud();            // the frame in progress takes the new name at once
+});
+$('oppName').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur();});
 $('recReset').addEventListener('click',e=>{
   if(e.target.textContent!=='Tap again to reset'){e.target.textContent='Tap again to reset';return;}
   stats=blankStats();saveStats();paintMenu();hud();
@@ -1093,6 +1151,7 @@ let last=0;
 function frame(t){
   requestAnimationFrame(frame);
   const dt=Math.min(0.034,(t-last)/1000||0.016);last=t;sndN=0;simElapsed=0;
+  holdTick(performance.now());
   if(state==='stroke'){
     strokeT+=dt;if(strokeT>=0.11)fire();
   }else if(state==='rolling'){
@@ -1120,7 +1179,7 @@ function frame(t){
   const c0=balls[0];
   cue.visible=aiming()&&!!c0&&c0.on;
   if(cue.visible){
-    let gap=0.012+(pulling?pull:0)*0.26;
+    let gap=0.012+((pulling||locked)?pull:0)*0.26;
     if(state==='stroke'){const k=strokeT/0.11;gap=(0.012+strokeP*0.26)*(1-k*k);}
     placeCue(gap);
   }
@@ -1137,8 +1196,8 @@ GAME.setup();drawMarks();
 resize();setTip(0,0);paintMenu();hud();say('Choose a game to begin.');
 view='free';freeYaw=0.5;freePitch=0.5;freeDist=3.1;
 requestAnimationFrame(frame);
-window.__pool={balls,applyStrike,stepBall,cfg,players,get state(){return state;},get turn(){return turn;},get hand(){return ballInHand;},aim(a){phi=a;dirty=true;},
+window.__pool={balls,applyStrike,stepBall,cfg,get players(){return players;},get state(){return state;},get turn(){return turn;},get hand(){return ballInHand;},aim(a){phi=a;dirty=true;},
   get cam(){return{phi,camOff,camYaw,view,freeYaw,freePitch,freeDist,pos:camera.position.toArray()};},
-  shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get stats(){return stats;},get target(){return targetBall?targetBall.id:null;},screenX(i){const v=new THREE.Vector3(balls[i].x,balls[i].y,R).project(camera);return (v.x+1)/2*W;},newGame};
+  shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get lock(){return{locked,pull,pulling};},get stats(){return stats;},get target(){return targetBall?targetBall.id:null;},screenX(i){const v=new THREE.Vector3(balls[i].x,balls[i].y,R).project(camera);return (v.x+1)/2*W;},newGame};
 })();
 </script>
