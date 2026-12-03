@@ -38,6 +38,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 .pl b em{font-style:normal;flex:none;font-variant-numeric:tabular-nums;color:var(--brass)}
 .lnk{align-self:flex-start;background:none;border:0;padding:6px 0;font-size:13px;color:var(--dim);text-decoration:underline;text-underline-offset:3px}
 #rec,#overRec{font-variant-numeric:tabular-nums}
+#lvlNote{font-size:13px;color:var(--dim)}
 #app .pl[data-group=reds]{border-left:6px solid var(--red)}
 #app .pl[data-group=yellows]{border-left:6px solid var(--yellow)}
 .pl span::before{content:"";display:none;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
@@ -178,12 +179,14 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
           <button type="button" id="cSlate" data-v="slate" style="--sw:#4b5a66" aria-label="Slate grey cloth"></button>
           <button type="button" id="cTan" data-v="tan" style="--sw:#a8854f" aria-label="Camel cloth"></button>
         </div></div>
-      <div class="opt"><span class="lab">Aim line</span>
+      <div class="opt"><span class="lab">Difficulty</span>
         <div class="seg" data-key="guide">
-          <button type="button" id="aFull" data-v="full">Full</button>
-          <button type="button" id="aShort" data-v="short">Short</button>
-          <button type="button" id="aOff" data-v="off">Off</button>
-        </div></div>
+          <button type="button" id="dNormal" data-v="normal">Normal</button>
+          <button type="button" id="dMedium" data-v="medium">Medium</button>
+          <button type="button" id="dHard" data-v="hard">Hard</button>
+          <button type="button" id="dVHard" data-v="vhard">Very Hard</button>
+        </div>
+        <p id="lvlNote"></p></div>
       <div class="opt"><span class="lab">Sound</span>
         <div class="seg" data-key="sound">
           <button type="button" id="sOn" data-v="on">On</button>
@@ -203,6 +206,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
           <li><b>Lock the power:</b> pull the strip and hold it still for two seconds. The cue stays drawn back. Aim, adjust the tip and lift, then press Shoot. Touch the strip again to change the power.</li>
           <li><b>Look around:</b> drag with two fingers to turn the camera. Pinch to zoom.</li>
           <li><b>Views:</b> the view button steps through Cue, Top and Free. The Free view stays put when the ball is hit.</li>
+          <li><b>Difficulty:</b> sets how much of the shot is drawn on the table. Normal shows every line. Medium leaves out where the cue ball goes after contact. Hard shows only the cue ball's line to the first ball. Very Hard shows nothing.</li>
           <li><b>Target:</b> a ring marks the ball you will hit first. If it is out of view, an arrow at the edge of the screen points to it.</li>
           <li><b>Place:</b> on the break, or with ball in hand, drag the cue ball itself.</li>
           <li><b>The game:</b> UK 8-Ball. Pot all of your colour, then the black. Your colour is set by the first ball you legally pot.</li>
@@ -253,11 +257,14 @@ for(const sx of[-1,1])for(const sy of[-1,1]){
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 
 /* ---------- settings ---------- */
-const cfg={oppName:'',opp:'medium',cloth:'green',guide:'full',sound:'on'};
+const cfg={oppName:'',opp:'medium',cloth:'green',guide:'normal',sound:'on'};
 try{const s=JSON.parse(localStorage.getItem('swervepool')||'{}');for(const k in cfg)if(typeof s[k]==='string')cfg[k]=s[k];}catch(e){}
 // The opponent's name as shown in the game. Blank falls back to a plain label.
 const oppDefault=()=>cfg.opp==='2p'?'Player 2':'Computer';
 const oppLabel=()=>{const n=(cfg.oppName||'').replace(/\s+/g,' ').trim().slice(0,14);return n&&n.toLowerCase()!=='you'?n:oppDefault();};
+// Difficulty is how much of the shot is drawn. Older saved values are carried over.
+const LEVELS={normal:'Every line is shown.',medium:'No line for the cue ball after contact.',hard:"Only the cue ball's line to the first ball.",vhard:'No lines at all.'};
+cfg.guide={full:'normal',short:'normal',off:'vhard'}[cfg.guide]||cfg.guide;if(!LEVELS[cfg.guide])cfg.guide='normal';
 const saveCfg=()=>{try{localStorage.setItem('swervepool',JSON.stringify(cfg));}catch(e){}};
 // Frames won and lost. Against the computer: [won, lost] per level. Two players: [player 1, player 2].
 const blankStats=()=>({easy:[0,0],medium:[0,0],hard:[0,0],p2:[0,0]});
@@ -877,8 +884,9 @@ function showTarget(b){
 }
 function hideGuide(){dots.count=0;ghost.visible=false;rest.visible=false;halo.visible=false;targetBall=null;tgtEl.hidden=true;arrowEl.hidden=true;}
 function predict(){
-  if(cfg.guide==='off'){hideGuide();return;}
-  const drawTo=cfg.guide==='short'?0.75:1e9;
+  const lvl=cfg.guide;
+  if(lvl==='vhard'){hideGuide();return;}
+  const drawTo=1e9;
   const c=balls[0],tb={x:c.x,y:c.y,vx:0,vy:0,wx:0,wy:0,wz:0};
   applyStrike(tb,phi,(pulling||locked)?Math.max(pull,0.05):lastPower,spinA,spinB,elev);
   let n=0,hit=null,col=C_AIM,hitAt=0;
@@ -901,18 +909,20 @@ function predict(){
   const end=run(null,4.5,0.05,drawTo);
   const first=end==='ball'?hit:null;
   showTarget(first);
-  ghost.visible=!!first&&hitAt<=drawTo;rest.visible=false;
+  ghost.visible=!!first&&lvl!=='hard';rest.visible=false;
   if(first){
     ghost.position.set(tb.x,tb.y,0.003);
-    if(drawTo>1e8){
+    if(lvl!=='hard'){                              // Hard stops at the cue ball's own line
       // play the contact on a stand-in for the object ball, without sound or rule bookkeeping
       const ob={x:first.x,y:first.y,vx:0,vy:0,wx:0,wy:0,wz:0},keep=onHit;onHit=null;collide(tb,ob);onHit=keep;
       let dx=ob.vx,dy=ob.vy,d=Math.hypot(dx,dy);
       if(d<1e-6){dx=first.x-tb.x;dy=first.y-tb.y;d=Math.hypot(dx,dy)||1;}
       for(let k=0;k<9;k++)put(first.x+dx/d*(R+0.012+k*0.028),first.y+dy/d*(R+0.012+k*0.028));
-      col=C_AFTER;hit=null;
-      const end2=run(first,3.2,0.03,1e9);
-      if(end2==='stop'||end2==='ball'){rest.position.set(tb.x,tb.y,0.003);rest.visible=true;}
+      if(lvl==='normal'){                          // only Normal shows where the cue ball goes next
+        col=C_AFTER;hit=null;
+        const end2=run(first,3.2,0.03,1e9);
+        if(end2==='stop'||end2==='ball'){rest.position.set(tb.x,tb.y,0.003);rest.visible=true;}
+      }
     }
   }
   dots.count=n;dots.instanceMatrix.needsUpdate=true;if(dots.instanceColor)dots.instanceColor.needsUpdate=true;
@@ -1097,6 +1107,7 @@ $('viewBtn').addEventListener('click',()=>{
 
 /* menu */
 function paintMenu(){
+  $('lvlNote').textContent=LEVELS[cfg.guide];
   $('oppName').value=cfg.oppName;$('oppName').placeholder=oppDefault();
   $('rec').style.whiteSpace='pre-line';$('rec').textContent=recText();$('recReset').textContent='Reset the record';
   document.querySelectorAll('.seg').forEach(seg=>{const k=seg.dataset.key;seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(cfg[k]===b.dataset.v)));});
@@ -1198,6 +1209,6 @@ view='free';freeYaw=0.5;freePitch=0.5;freeDist=3.1;
 requestAnimationFrame(frame);
 window.__pool={balls,applyStrike,stepBall,cfg,get players(){return players;},get state(){return state;},get turn(){return turn;},get hand(){return ballInHand;},aim(a){phi=a;dirty=true;},
   get cam(){return{phi,camOff,camYaw,view,freeYaw,freePitch,freeDist,pos:camera.position.toArray()};},
-  shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get lock(){return{locked,pull,pulling};},get stats(){return stats;},get target(){return targetBall?targetBall.id:null;},screenX(i){const v=new THREE.Vector3(balls[i].x,balls[i].y,R).project(camera);return (v.x+1)/2*W;},newGame};
+  shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get guide(){return{dots:dots.count,ghost:ghost.visible,rest:rest.visible,halo:halo.visible,chip:!tgtEl.hidden};},get lock(){return{locked,pull,pulling};},get stats(){return stats;},get target(){return targetBall?targetBall.id:null;},screenX(i){const v=new THREE.Vector3(balls[i].x,balls[i].y,R).project(camera);return (v.x+1)/2*W;},newGame};
 })();
 </script>
