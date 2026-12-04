@@ -210,7 +210,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
           <li><b>Target:</b> a ring marks the ball you will hit first. If it is out of view, an arrow at the edge of the screen points to it.</li>
           <li><b>Place:</b> on the break, or with ball in hand, drag the cue ball itself.</li>
           <li><b>The game:</b> UK 8-Ball. Pot all of your colour, then the black. Your colour is set by the first ball you legally pot.</li>
-          <li><b>Break:</b> from behind the baulk line. Pot a ball or send four balls to a cushion.</li>
+          <li><b>Break:</b> the players take turns to break, frame by frame. From behind the baulk line. Pot a ball or send four balls to a cushion.</li>
           <li><b>Every shot:</b> hit your own colour first, then pot a ball or reach a cushion.</li>
           <li><b>Fouls:</b> your opponent gets two visits. If the cue ball was potted, they also place it behind the baulk line. A player who is on the black gets one visit only.</li>
           <li><b>The black:</b> potted early or with a foul, it loses the frame. Potted on the break, the balls are racked again.</li>
@@ -270,6 +270,10 @@ const saveCfg=()=>{try{localStorage.setItem('swervepool',JSON.stringify(cfg));}c
 const blankStats=()=>({easy:[0,0],medium:[0,0],hard:[0,0],p2:[0,0]});
 let stats=blankStats();
 try{const s=JSON.parse(localStorage.getItem('swervepool.stats')||'{}');for(const k in stats)if(Array.isArray(s[k])&&s[k].length===2)stats[k]=[+s[k][0]||0,+s[k][1]||0];}catch(e){}
+// Who breaks the next frame: 0 is the first player (you), 1 the opponent. It swaps after every finished frame.
+let nextBreak=0;
+try{nextBreak=localStorage.getItem('swervepool.break')==='1'?1:0;}catch(e){}
+const saveBreak=()=>{try{localStorage.setItem('swervepool.break',String(nextBreak));}catch(e){}};
 const saveStats=()=>{try{localStorage.setItem('swervepool.stats',JSON.stringify(stats));}catch(e){}};
 const tally=()=>cfg.opp==='2p'?stats.p2:(stats[cfg.opp]||stats.medium);
 const LEVEL={easy:'Easy',medium:'Medium',hard:'Hard'};
@@ -763,11 +767,11 @@ onCushion=(b,vn)=>{railIds.add(b.id);if(firstHit!==null)railAfter=true;snd('rail
 function newGame(){
   GM=GAME;
   players=cfg.opp==='2p'?[{name:'Player 1'},{name:oppLabel()}]:[{name:'You'},{name:oppLabel()}];
-  turn=0;shotCount=0;
+  turn=nextBreak;shotCount=0;
   const st=GM.setup();ballInHand=st.hand;
   setTip(0,0);view='cue';camSnap=true;
   $('start').hidden=true;$('over').hidden=true;$('resume').hidden=false;
-  beginTurn(st.note);
+  beginTurn(who(turn,'You break.',' breaks.')+(isHuman()?' Drag the cue ball to place it behind the baulk line, then aim.':''));
 }
 function beginTurn(note,foul){
   for(const b of balls){b.vx=b.vy=b.wx=b.wy=b.wz=0;}
@@ -812,7 +816,7 @@ function endShot(){
   beginTurn(m,!!r.foul);
 }
 function gameOver(w,why){
-  state='over';hud();
+  state='over';nextBreak=1-nextBreak;saveBreak();hud();   // the other player breaks the next frame
   const youWon=players[w].name==='You';
   $('overWho').textContent=youWon?'You win':players[w].name+' wins';
   if(cfg.opp==='2p')stats.p2[w]++;else tally()[youWon?0:1]++;
@@ -1209,6 +1213,6 @@ view='free';freeYaw=0.5;freePitch=0.5;freeDist=3.1;
 requestAnimationFrame(frame);
 window.__pool={balls,applyStrike,stepBall,cfg,get players(){return players;},get state(){return state;},get turn(){return turn;},get hand(){return ballInHand;},aim(a){phi=a;dirty=true;},
   get cam(){return{phi,camOff,camYaw,view,freeYaw,freePitch,freeDist,pos:camera.position.toArray()};},
-  shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get guide(){return{dots:dots.count,ghost:ghost.visible,rest:rest.visible,halo:halo.visible,chip:!tgtEl.hidden};},get lock(){return{locked,pull,pulling};},get stats(){return stats;},get target(){return targetBall?targetBall.id:null;},screenX(i){const v=new THREE.Vector3(balls[i].x,balls[i].y,R).project(camera);return (v.x+1)/2*W;},newGame};
+  shoot(p){startStroke(p);},game:GAME,set auto(v){AUTO=v;},set speed(v){SPEED=v;},get msg(){return msgEl.textContent;},get nextBreak(){return nextBreak;},get guide(){return{dots:dots.count,ghost:ghost.visible,rest:rest.visible,halo:halo.visible,chip:!tgtEl.hidden};},get lock(){return{locked,pull,pulling};},get stats(){return stats;},get target(){return targetBall?targetBall.id:null;},screenX(i){const v=new THREE.Vector3(balls[i].x,balls[i].y,R).project(camera);return (v.x+1)/2*W;},newGame};
 })();
 </script>
